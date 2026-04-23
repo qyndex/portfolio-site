@@ -1,9 +1,8 @@
-import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
 import Hero from '../Hero';
 
-// framer-motion uses ResizeObserver and requestAnimationFrame which are absent in jsdom.
-// Mock the library so animations are rendered as plain divs.
+// Mock framer-motion — jsdom lacks ResizeObserver / requestAnimationFrame
 vi.mock('framer-motion', () => ({
   motion: new Proxy(
     {},
@@ -19,19 +18,100 @@ vi.mock('framer-motion', () => ({
   ),
 }));
 
+// Mock Supabase client
+const mockSingle = vi.fn();
+const mockLimit = vi.fn(() => ({ single: mockSingle }));
+const mockSelect = vi.fn(() => ({ limit: mockLimit }));
+const mockFrom = vi.fn(() => ({ select: mockSelect }));
+
+vi.mock('../../lib/supabase', () => ({
+  supabase: {
+    from: (...args: unknown[]) => mockFrom(...args),
+  },
+}));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
 describe('Hero', () => {
-  it('renders the heading', () => {
+  it('shows loading skeleton initially', () => {
+    mockSingle.mockReturnValue(new Promise(() => {})); // never resolves
     render(<Hero />);
-    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(screen.getByLabelText(/loading profile/i)).toBeInTheDocument();
   });
 
-  it('renders the sub-heading description text', () => {
+  it('renders profile data from Supabase', async () => {
+    mockSingle.mockResolvedValue({
+      data: {
+        id: '1',
+        name: 'Jane Dev',
+        bio: 'I build things.',
+        title: 'Senior Engineer',
+        avatar_url: null,
+        github_url: 'https://github.com/jane',
+        linkedin_url: null,
+        twitter_url: null,
+        owner_id: null,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+      error: null,
+    });
+
     render(<Hero />);
-    expect(screen.getByText(/building great things/i)).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Jane Dev');
+    });
+
+    expect(screen.getByText('I build things.')).toBeInTheDocument();
+    expect(screen.getByText('Senior Engineer')).toBeInTheDocument();
+    expect(screen.getByLabelText(/github profile/i)).toHaveAttribute('href', 'https://github.com/jane');
   });
 
-  it('renders inside a section element', () => {
+  it('renders fallback when no profile exists', async () => {
+    mockSingle.mockResolvedValue({
+      data: null,
+      error: { code: 'PGRST116', message: 'No rows found' },
+    });
+
+    render(<Hero />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent("Hi, I'm a Developer");
+    });
+
+    expect(screen.getByText('Building great things with code.')).toBeInTheDocument();
+  });
+
+  it('shows error message on fetch failure', async () => {
+    mockSingle.mockResolvedValue({
+      data: null,
+      error: { code: 'UNKNOWN', message: 'Connection refused' },
+    });
+
+    render(<Hero />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+    });
+
+    expect(screen.getByText(/could not load profile/i)).toBeInTheDocument();
+  });
+
+  it('renders inside a section element', async () => {
+    mockSingle.mockResolvedValue({
+      data: null,
+      error: { code: 'PGRST116', message: 'No rows found' },
+    });
+
     const { container } = render(<Hero />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    });
+
     expect(container.querySelector('section')).toBeInTheDocument();
   });
 });
