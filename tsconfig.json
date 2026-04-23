@@ -19,6 +19,9 @@
     ]
   },
   "include": [
-    "src"
+    "src",
+    "e2e",
+    "vitest.config.ts",
+    "playwright.config.ts"
   ]
 }
