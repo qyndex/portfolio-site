@@ -23,5 +23,15 @@
     "e2e",
     "vitest.config.ts",
     "playwright.config.ts"
+  ],
+  "exclude": [
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "src/test/**",
+    "src/**/__tests__/**",
+    "src/**/*.test.*",
+    "src/**/*.spec.*",
+    "e2e/**",
+    "tests/**"
   ]
 }
